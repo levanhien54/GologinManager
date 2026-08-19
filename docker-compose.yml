@@ -1,0 +1,76 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gologin_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-15433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:?DB_USER is required} -d ${DB_NAME:?DB_NAME is required}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend-gateway:
+    image: gologin-manager-backend:${APP_VERSION:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    container_name: gologin_backend_gateway
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      HOST: 0.0.0.0
+      DATABASE_URL: ${DOCKER_DATABASE_URL:?DOCKER_DATABASE_URL is required and must contain a URL-encoded password}
+      GOLOGIN_MASTER_API_KEY: ${GOLOGIN_MASTER_API_KEY:?GOLOGIN_MASTER_API_KEY is required}
+      GOLOGIN_API_BASE_URL: ${GOLOGIN_API_BASE_URL:-https://api.gologin.com}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:?DATA_ENCRYPTION_KEY is required}
+      CLIENT_ORIGINS: ${CLIENT_ORIGINS:?CLIENT_ORIGINS is required}
+      SESSION_LOCK_TTL_SECONDS: ${SESSION_LOCK_TTL_SECONDS:-120}
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/v1/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  bootstrap-admin:
+    profiles: ["bootstrap"]
+    image: gologin-manager-backend:${APP_VERSION:-local}
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DOCKER_DATABASE_URL:?DOCKER_DATABASE_URL is required and must contain a URL-encoded password}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@company.com}
+      SEED_ADMIN_USERNAME: ${SEED_ADMIN_USERNAME:-admin}
+      SEED_ADMIN_PASSWORD_FILE: /run/secrets/admin_bootstrap_password
+    secrets:
+      - admin_bootstrap_password
+    command: ["node", "dist/backend/bootstrap-admin.js"]
+
+volumes:
+  pgdata:
+    driver: local
+
+secrets:
+  admin_bootstrap_password:
+    file: ${SEED_ADMIN_PASSWORD_FILE:-./secrets/seed-admin-password.txt}

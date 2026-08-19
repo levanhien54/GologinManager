@@ -1,0 +1,23 @@
+appId: com.gologinmanager.app
+productName: GologinManager Enterprise
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: GologinManager Enterprise
+publish:
+  provider: github
+  owner: gologinmanager
+  repo: gologinmanager-app

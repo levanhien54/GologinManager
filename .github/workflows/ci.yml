@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gologin_manager
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gologin_manager"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gologin_manager?schema=public
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: gologin_manager
+      DOCKER_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/gologin_manager?schema=public
+      DATA_ENCRYPTION_KEY: c1f8b3a0d9e76c425ba1480f6d2ec937a4b50d813e6f294c7a1d80f39e6254bc
+      JWT_ACCESS_SECRET: ci-access-secret-012345678901234567890123
+      JWT_REFRESH_SECRET: ci-refresh-secret-012345678901234567890123
+      GOLOGIN_MASTER_API_KEY: ci-gologin-token-not-used-in-tests
+      CLIENT_ORIGINS: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run typecheck:test
+      - run: npm run test:ci
+      - run: npm run build:server
+      - name: Smoke test compiled Gateway
+        run: |
+          node dist/backend/server.js &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            curl --fail --silent http://127.0.0.1:4000/api/v1/health/ready && exit 0
+            sleep 1
+          done
+          exit 1
+        env:
+          NODE_ENV: production
+      - run: npm run build:desktop
+      - name: Validate Docker Compose model
+        run: docker compose --profile bootstrap config --quiet
+      - name: Build production Gateway image
+        run: docker build --file Dockerfile.server --tag gologin-manager-backend:ci .
+      - name: Verify non-root image runtime
+        run: test "$(docker image inspect --format '{{.Config.User}}' gologin-manager-backend:ci)" = "node"
+      - name: Audit production dependencies
+        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') == false }}
+        run: npm run audit:release

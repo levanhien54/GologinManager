@@ -1,0 +1,514 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── USER & RBAC ─────────────────────────────────────
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  OPERATOR
+  VIEWER
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  username     String    @unique
+  passwordHash String    @map("password_hash")
+  role         UserRole  @default(OPERATOR)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at")
+
+  // ─── ENTERPRISE SECURITY & ACCESS CONTROL ───────────
+  maxConcurrentProfiles Int       @default(10) @map("max_concurrent_profiles")
+  allowedHoursStart     String?   @map("allowed_hours_start")
+  allowedHoursEnd       String?   @map("allowed_hours_end")
+  allowedDays           Int[]     @default([1, 2, 3, 4, 5, 6]) @map("allowed_days")
+  hardwareId            String?   @map("hardware_id")
+  ipWhitelist           String[]  @default([]) @map("ip_whitelist")
+
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  permissions   ProfilePermission[]
+  sessionLocks  SessionLock[]
+  refreshTokens RefreshToken[]
+  stopReceipts  SessionStopReceipt[]
+  tasks         AutomationTask[]     @relation("AutomationTaskCreator")
+  claimedTasks  AutomationTask[]     @relation("AutomationTaskClaimant")
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+// ─── PROFILES (MASTER SYNCED) ────────────────────────
+
+enum ProfileStatus {
+  ACTIVE
+  LOCKED
+  INACTIVE
+  ERROR
+}
+
+model Profile {
+  id        String        @id @default(cuid())
+  gologinId String        @unique @map("gologin_id")
+  name      String
+  status           ProfileStatus @default(ACTIVE)
+  notes            String?
+  uploadFolderPath String?       @map("upload_folder_path")
+  tags             String[]      @default([])
+
+  // ─── TIKTOK SPECIALIZED METADATA & FINANCIAL STATS ──────────
+  avatarUrl           String?  @map("avatar_url")
+  tiktokUsername      String?  @map("tiktok_username")
+  tiktokNickname      String?  @map("tiktok_nickname")
+  accountType         String?  @default("Creator Beta") @map("account_type")
+  country             String?  @default("US") @map("country")
+  email               String?  @map("email")
+  twoFactorSecret     String?  @map("two_factor_secret")
+  accountPassword     String?  @map("account_password")
+  recoveryEmail       String?  @map("recovery_email")
+
+  // Growth Metrics
+  followerCount       Int      @default(0) @map("follower_count")
+  likeCount           Int      @default(0) @map("like_count")
+  totalViewCount      Int      @default(0) @map("total_view_count")
+  thirtyDaysViewCount Int      @default(0) @map("thirty_days_view_count")
+  videoCount          Int      @default(0) @map("video_count")
+
+  // Financial Metrics
+  earnedAmount        Float    @default(0.0) @map("earned_amount")
+  balanceAmount       Float    @default(0.0) @map("balance_amount")
+  commissionAmount    Float    @default(0.0) @map("commission_amount")
+  rpm                 Float    @default(0.0) @map("rpm")
+  paypalEmail         String?  @map("paypal_email")
+  vatStatus           String?  @map("vat_status")
+
+  // Compliance & Health
+  kycStatus           String   @default("CHUA_KYC") @map("kyc_status")
+  tiktokStatus        String?  @default("CHUA_CHECK") @map("tiktok_status")
+  loggedStatus        String?  @default("UNKNOWN") @map("logged_status")
+  lastCheckedAt       DateTime? @map("last_checked_at")
+  projectName         String?  @map("project_name")
+  violationCount      Int      @default(0) @map("violation_count")
+  reApplyDate         String?  @map("re_apply_date")
+  privacyStatus       String   @default("Public") @map("privacy_status")
+  shopLinked          Boolean  @default(false) @map("shop_linked")
+  cookieStatus        String   @default("LIVE") @map("cookie_status")
+
+  // Normalized Fingerprint
+  os               String?
+  browserType      String? @map("browser_type")
+  userAgent        String? @map("user_agent")
+  screenResolution String? @map("screen_resolution")
+  language         String? @default("vi-VN,vi,en-US")
+  timezone         String? @default("Asia/Ho_Chi_Minh")
+  webglVendor      String? @map("webgl_vendor")
+  webglRenderer    String? @map("webgl_renderer")
+
+  // Full Raw Fingerprint & State Storage
+  fingerprintRaw     Json?   @map("fingerprint_raw")
+  cachedCookies      Json?   @map("cached_cookies")
+  cachedLocalStorage Json?   @map("cached_local_storage")
+  cookieHash         String? @map("cookie_hash")
+
+  // Durable authorization lineage for a final stop arriving after the
+  // ephemeral SessionLock has been removed by timeout cleanup.
+  lastSessionId       String? @map("last_session_id")
+  lastSessionUserId   String? @map("last_session_user_id")
+  lastSessionClientId String? @map("last_session_client_id")
+
+  // Relations
+  proxyId          String?               @map("proxy_id")
+  proxy            Proxy?                @relation(fields: [proxyId], references: [id])
+  groupId          String?               @map("group_id")
+  group            ProfileGroup?         @relation(fields: [groupId], references: [id])
+  gologinAccountId String?               @map("gologin_account_id")
+  gologinAccount   GologinMasterAccount? @relation(fields: [gologinAccountId], references: [id])
+
+  sessionLock     SessionLock?
+  cloudSyncOutbox ProfileCloudSyncOutbox?
+  stopReceipts    SessionStopReceipt[]
+  permissions     ProfilePermission[]
+  tasks           AutomationTask[]
+  metricSnapshots ProfileMetricSnapshot[]
+
+  lastUsedAt DateTime? @map("last_used_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([groupId])
+  @@map("profiles")
+}
+
+model ProfileMetricSnapshot {
+  id             String   @id @default(cuid())
+  profileId      String   @map("profile_id")
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  followerCount  Int      @default(0) @map("follower_count")
+  totalViewCount Int      @default(0) @map("total_view_count")
+  earnedAmount   Float    @default(0.0) @map("earned_amount")
+  balanceAmount  Float    @default(0.0) @map("balance_amount")
+  rpm            Float    @default(0.0) @map("rpm")
+  snapshotDate   DateTime @default(now()) @map("snapshot_date")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([profileId, snapshotDate])
+  @@map("profile_metric_snapshots")
+}
+
+
+// Durable handoff between profile-state transactions and Graphile Worker.
+// One row per profile coalesces repeated cookie changes to the latest state.
+model ProfileCloudSyncOutbox {
+  profileId String  @id @map("profile_id")
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  cookieHash    String    @map("cookie_hash")
+  requestedAt   DateTime  @default(now()) @map("requested_at")
+  enqueuedAt    DateTime? @map("enqueued_at")
+  attemptCount  Int       @default(0) @map("attempt_count")
+  lastAttemptAt DateTime? @map("last_attempt_at")
+  lastError     String?   @map("last_error")
+
+  @@index([requestedAt])
+  @@map("profile_cloud_sync_outbox")
+}
+
+// Coordinates the conservative GoLogin Cloud budget across every Gateway
+// process. Only a one-way token hash is retained; API credentials never enter
+// PostgreSQL through this model.
+enum GologinCloudRequestOutcome {
+  SUCCEEDED
+  FAILED
+  TOKEN_INVALIDATED
+}
+
+model GologinCloudRateLimit {
+  tokenHash            String                      @id @map("token_hash") @db.Char(64)
+  windowStartedAt      DateTime                    @map("window_started_at")
+  reservationCount     Int                         @default(0) @map("reservation_count")
+  nextRequestAt        DateTime                    @default(now()) @map("next_request_at")
+  pendingReservationId String?                     @unique @map("pending_reservation_id") @db.Uuid
+  pendingStartedAt     DateTime?                   @map("pending_started_at")
+  lastReservationId    String?                     @map("last_reservation_id") @db.Uuid
+  lastOutcome          GologinCloudRequestOutcome? @map("last_outcome")
+  lastCompletedAt      DateTime?                   @map("last_completed_at")
+  invalidatedAt        DateTime?                   @map("invalidated_at")
+  createdAt            DateTime                    @default(now()) @map("created_at")
+  updatedAt            DateTime                    @updatedAt @map("updated_at")
+
+  @@map("gologin_cloud_rate_limits")
+}
+
+// Makes final-state delivery idempotent when the Desktop loses a response and
+// retries after the live SessionLock has already been released.
+model SessionStopReceipt {
+  stopRequestId  String   @id @map("stop_request_id")
+  sessionId      String   @unique @map("session_id")
+  profileId      String   @map("profile_id")
+  profile        Profile  @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  userId         String   @map("user_id")
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId       String   @map("client_id")
+  payloadHash    String   @map("payload_hash")
+  cookiesChanged Boolean  @map("cookies_changed")
+  cookieHash     String?  @map("cookie_hash")
+  committedAt    DateTime @default(now()) @map("committed_at")
+
+  @@index([profileId, committedAt])
+  @@index([userId, committedAt])
+  @@index([committedAt])
+  @@map("session_stop_receipts")
+}
+
+// ─── SESSION LOCKS (CONCURRENCY CONTROL) ─────────────
+
+model SessionLock {
+  id        String  @id @default(cuid())
+  profileId String  @unique @map("profile_id")
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id])
+
+  clientId    String   @map("client_id")
+  ipAddress   String?  @map("ip_address")
+  sessionId   String   @unique @map("session_id")
+  lockedAt    DateTime @default(now()) @map("locked_at")
+  heartbeatAt DateTime @default(now()) @map("heartbeat_at")
+  expiresAt   DateTime @map("expires_at")
+
+  @@index([userId])
+  @@index([expiresAt, heartbeatAt])
+  @@index([userId, clientId])
+  @@map("session_locks")
+}
+
+// Refresh tokens are persisted as hashes so a stolen database snapshot cannot
+// be used to mint a new access token. Rotation revokes the previous row.
+model RefreshToken {
+  id        String    @id @default(cuid())
+  jti       String    @unique
+  tokenHash String    @unique @map("token_hash")
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+// ─── PROFILE PERMISSIONS (FINE-GRAINED RBAC) ─────────
+
+model ProfilePermission {
+  id     String @id @default(cuid())
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  profileId String  @map("profile_id")
+  profile   Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  canLaunch Boolean   @default(true) @map("can_launch")
+  canEdit   Boolean   @default(false) @map("can_edit")
+  canDelete Boolean   @default(false) @map("can_delete")
+  expiresAt DateTime? @map("expires_at")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@unique([userId, profileId])
+  @@map("profile_permissions")
+}
+
+// ─── PROFILE GROUPS ──────────────────────────────────
+
+model ProfileGroup {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  color       String?
+  profiles    Profile[]
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("profile_groups")
+}
+
+// ─── PROXIES ─────────────────────────────────────────
+
+enum ProxyProtocol {
+  HTTP
+  HTTPS
+  SOCKS4
+  SOCKS5
+}
+
+enum ProxyStatus {
+  ACTIVE
+  DEAD
+  CHECKING
+}
+
+model Proxy {
+  id       String        @id @default(cuid())
+  host     String
+  port     Int
+  protocol ProxyProtocol @default(HTTP)
+  username String?
+  password String? // AES-256-GCM Encrypted
+  status   ProxyStatus   @default(ACTIVE)
+  country  String?
+  city     String?
+  provider String?
+
+  latencyMs    Int?      @map("latency_ms")
+  lastCheckAt  DateTime? @map("last_check_at")
+  failCount    Int       @default(0) @map("fail_count")
+  successCount Int       @default(0) @map("success_count")
+
+  profiles  Profile[]
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@unique([host, port])
+  @@index([status])
+  @@map("proxies")
+}
+
+// ─── AUTOMATION TASKS ────────────────────────────────
+
+enum TaskStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model AutomationTask {
+  id       String       @id @default(cuid())
+  name     String
+  type     String // 'visual_flow' | 'script'
+  status   TaskStatus   @default(PENDING)
+  priority TaskPriority @default(MEDIUM)
+
+  script   String? @db.Text
+  result   Json?
+  errorMsg String? @map("error_msg")
+
+  scheduledAt     DateTime? @map("scheduled_at")
+  dispatchReadyAt DateTime? @map("dispatch_ready_at")
+  startedAt       DateTime? @map("started_at")
+  completedAt     DateTime? @map("completed_at")
+  retryCount      Int       @default(0) @map("retry_count")
+  maxRetries      Int       @default(3) @map("max_retries")
+
+  claimedById      String?   @map("claimed_by_id")
+  claimedBy        User?     @relation("AutomationTaskClaimant", fields: [claimedById], references: [id], onDelete: SetNull)
+  claimedClientId  String?   @map("claimed_client_id")
+  claimedSessionId String?   @map("claimed_session_id")
+  claimHeartbeatAt DateTime? @map("claim_heartbeat_at")
+  claimExpiresAt   DateTime? @map("claim_expires_at")
+
+  profileId   String  @map("profile_id")
+  profile     Profile @relation(fields: [profileId], references: [id])
+  createdById String  @map("created_by_id")
+  createdBy   User    @relation("AutomationTaskCreator", fields: [createdById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([status, dispatchReadyAt])
+  @@index([status, claimExpiresAt])
+  @@index([status, updatedAt])
+  @@index([profileId])
+  @@index([claimedById, claimExpiresAt])
+  @@index([claimedSessionId, status, claimExpiresAt])
+  @@map("automation_tasks")
+}
+
+// ─── AUDIT LOGS ──────────────────────────────────────
+
+model AuditLog {
+  id        String  @id @default(cuid())
+  action    String
+  entity    String
+  entityId  String  @map("entity_id")
+  details   Json?
+  ipAddress String? @map("ip_address")
+
+  userId String @map("user_id")
+  user   User   @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([entity, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ─── GOLOGIN MASTER ACCOUNTS (MULTI-ACCOUNT POOL) ───
+
+enum GologinAccountStatus {
+  HEALTHY
+  RATE_LIMITED
+  EXPIRED
+  DISABLED
+}
+
+model GologinMasterAccount {
+  id                  String               @id @default(cuid())
+  name                String
+  email               String               @unique
+  encryptedApiKey     String               @map("encrypted_api_key")
+  status              GologinAccountStatus @default(HEALTHY)
+  isActive            Boolean              @default(true) @map("is_active")
+  maxProfilesQuota    Int                  @default(1000) @map("max_profiles_quota")
+  currentProfileCount Int                  @default(0) @map("current_profile_count")
+  dailyLaunchCount    Int                  @default(0) @map("daily_launch_count")
+  lastUsedAt          DateTime?            @map("last_used_at")
+  rateLimitResetAt    DateTime?            @map("rate_limit_reset_at")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+
+  profiles Profile[]
+
+  @@index([status, isActive])
+  @@map("gologin_master_accounts")
+}
+
+// ─── ANOMALY DETECTION & SERVER HEALTH ────────────────
+
+enum AnomalySeverity {
+  CRITICAL
+  WARNING
+  INFO
+}
+
+enum AnomalyType {
+  ZOMBIE_SESSION
+  PROXY_SPIKE
+  CLOUD_RATE_EXCEEDED
+  COOKIE_CHECKPOINT_SURGE
+  SYSTEM_RESOURCE_EXHAUSTED
+  SECURITY_MISMATCH
+}
+
+model ServerAnomaly {
+  id          String          @id @default(cuid())
+  type        AnomalyType
+  severity    AnomalySeverity @default(WARNING)
+  title       String
+  description String
+  details     Json?
+  resolved    Boolean         @default(false)
+  resolvedAt  DateTime?       @map("resolved_at")
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  @@index([resolved, severity])
+  @@index([type])
+  @@index([createdAt])
+  @@map("server_anomalies")
+}
+
+model WorkerNodeHeartbeat {
+  id             String   @id @default(cuid())
+  clientId       String   @unique @map("client_id")
+  ipAddress      String?  @map("ip_address")
+  hardwareId     String?  @map("hardware_id")
+  clientVersion  String?  @map("client_version")
+  activeSessions Int      @default(0) @map("active_sessions")
+  lastSeenAt     DateTime @default(now()) @map("last_seen_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([lastSeenAt])
+  @@map("worker_node_heartbeats")
+}
+
+model ServerSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("server_settings")
+}
+
