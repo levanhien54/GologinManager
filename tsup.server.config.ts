@@ -13,5 +13,12 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   splitting: false,
-  noExternal: ['p-queue', /^gologin(?:\/.*)?$/],
+  noExternal: [
+    'p-queue',
+    /^gologin(?:\/.*)?$/,
+    'http-proxy-agent',
+    'https-proxy-agent',
+    'socks-proxy-agent',
+    'agent-base',
+  ],
 });

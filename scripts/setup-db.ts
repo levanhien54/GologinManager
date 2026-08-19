@@ -1,10 +1,10 @@
-import { PrismaClient } from '@prisma/client';
 import { execSync } from 'child_process';
 import dotenv from 'dotenv';
+import { createPrismaClient } from '../src/backend/database/prisma';
 
 dotenv.config();
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 async function main() {
   console.log('🚀 [Setup DB] Bắt đầu khởi tạo cơ sở dữ liệu GologinManager...');

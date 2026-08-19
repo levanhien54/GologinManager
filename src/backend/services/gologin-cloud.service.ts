@@ -313,7 +313,7 @@ export class GologinCloudService {
           GologinCloudRequestOutcome.SUCCEEDED,
         );
         return result;
-      }, { throwOnTimeout: true });
+      });
     } catch (error: unknown) {
       throw normalizeCloudError(error);
     }

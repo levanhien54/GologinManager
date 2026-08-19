@@ -230,7 +230,7 @@ export class PayloadSanitizerService {
       if ((proxy.username && !proxy.password) || (!proxy.username && proxy.password)) {
         throw new LaunchPayloadValidationError('Assigned proxy credentials are incomplete');
       }
-      let decryptedPassword = '';
+      let decryptedPassword: string;
       try {
         decryptedPassword = proxy.username && proxy.password ? decryptSecret(proxy.password) : '';
       } catch (error: unknown) {

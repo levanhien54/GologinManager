@@ -16,7 +16,10 @@ const originalMasterApiKey = process.env.GOLOGIN_MASTER_API_KEY;
 
 function createHarness() {
   const restClient = {
-    getProfilesPage: vi.fn(async () => ({ profiles: [], allProfilesCount: 0 })),
+    getProfilesPage: vi.fn(async (): Promise<{ profiles: unknown[]; allProfilesCount: number }> => ({
+      profiles: [],
+      allProfilesCount: 0,
+    })),
     createProfile: vi.fn(async () => ({ id: 'created-profile' })),
     deleteProfiles: vi.fn(async () => undefined),
     replaceProfileCookies: vi.fn(async () => undefined),

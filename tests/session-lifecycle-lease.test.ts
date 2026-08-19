@@ -205,7 +205,9 @@ function launched(harness: BrowserHarness): {
   };
 }
 
-function mockGrantedSession(post: ReturnType<typeof vi.spyOn>): void {
+function mockGrantedSession(post: {
+  mockResolvedValue: (value: unknown) => unknown;
+}): void {
   post.mockResolvedValue(response({
     launchPayload: launchPayload(),
     expiresAt: expiryAfter(120_000),

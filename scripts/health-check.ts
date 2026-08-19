@@ -1,9 +1,9 @@
-import { PrismaClient } from '@prisma/client';
 import dotenv from 'dotenv';
+import { createPrismaClient } from '../src/backend/database/prisma';
 
 dotenv.config();
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

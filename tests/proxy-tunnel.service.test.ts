@@ -6,9 +6,7 @@ const proxyChainMocks = vi.hoisted(() => ({
   closeAnonymizedProxy: vi.fn(),
 }));
 
-vi.mock('proxy-chain', () => ({
-  default: proxyChainMocks,
-}));
+vi.mock('proxy-chain', () => proxyChainMocks);
 
 import { ProxyTunnelService } from '../src/desktop/main/services/proxy-tunnel.service';
 

@@ -2,7 +2,7 @@ import https from 'node:https';
 import http from 'node:http';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import { SocksProxyAgent } from 'socks-proxy-agent';
-import proxyChain from 'proxy-chain';
+import * as proxyChain from 'proxy-chain';
 import type { CleanLaunchPayload } from '../../../shared/types/session.types';
 
 export interface EgressInspectionResult {

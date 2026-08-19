@@ -1,4 +1,4 @@
-import proxyChain from 'proxy-chain';
+import * as proxyChain from 'proxy-chain';
 import type { CleanLaunchPayload } from '@shared/types/session.types';
 
 type ProxyConfig = CleanLaunchPayload['proxyConfig'];

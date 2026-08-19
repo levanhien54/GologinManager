@@ -62,7 +62,7 @@ export class GologinAccountPoolService {
     });
 
     return accounts.map((acc) => {
-      let masked = '****';
+      let masked: string;
       try {
         const decrypted = decryptSecret(acc.encryptedApiKey);
         masked = this.maskApiKey(decrypted);
@@ -198,23 +198,17 @@ export class GologinAccountPoolService {
     }
 
     // 4. Áp dụng chiến thuật chọn Key
-    let selectedAccount = candidateAccounts[0];
-
-    if (strategy === 'LEAST_LOADED') {
-      // Ưu tiên account có tỷ lệ sử dụng ít nhất
-      selectedAccount = candidateAccounts.reduce((prev, curr) => {
-        const prevRatio = prev._count.profiles / Math.max(prev.maxProfilesQuota, 1);
-        const currRatio = curr._count.profiles / Math.max(curr.maxProfilesQuota, 1);
-        return currRatio < prevRatio ? curr : prev;
-      });
-    } else {
-      // Round-Robin theo thời gian sử dụng gần nhất
-      selectedAccount = candidateAccounts.reduce((prev, curr) => {
-        const prevTime = prev.lastUsedAt ? prev.lastUsedAt.getTime() : 0;
-        const currTime = curr.lastUsedAt ? curr.lastUsedAt.getTime() : 0;
-        return currTime < prevTime ? curr : prev;
-      });
-    }
+    const selectedAccount = strategy === 'LEAST_LOADED'
+      ? candidateAccounts.reduce((prev, curr) => {
+          const prevRatio = prev._count.profiles / Math.max(prev.maxProfilesQuota, 1);
+          const currRatio = curr._count.profiles / Math.max(curr.maxProfilesQuota, 1);
+          return currRatio < prevRatio ? curr : prev;
+        })
+      : candidateAccounts.reduce((prev, curr) => {
+          const prevTime = prev.lastUsedAt ? prev.lastUsedAt.getTime() : 0;
+          const currTime = curr.lastUsedAt ? curr.lastUsedAt.getTime() : 0;
+          return currTime < prevTime ? curr : prev;
+        });
 
     // 5. Cập nhật lastUsedAt và tăng launchCount
     await this.db.gologinMasterAccount.update({
@@ -263,7 +257,7 @@ export class GologinAccountPoolService {
     email?: string;
     message?: string;
   }> {
-    let apiKey = '';
+    let apiKey: string;
     if (id === 'ENV_FALLBACK') {
       apiKey = getGologinMasterApiKey() || '';
     } else {

@@ -3,11 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const prismaRuntimeMocks = vi.hoisted(() => {
   const disconnect = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
   const client = { $disconnect: disconnect };
-  const PrismaClient = vi.fn(function PrismaClientMock() {
+  const PrismaClient = vi.fn(function PrismaClientMock(_args?: unknown) {
     return client;
   });
   return { client, disconnect, PrismaClient };
 });
+
+vi.mock('@prisma/adapter-pg', () => ({
+  PrismaPg: vi.fn(function PrismaPgMock() {
+    return {};
+  }),
+}));
 
 vi.mock('@prisma/client', () => ({
   PrismaClient: prismaRuntimeMocks.PrismaClient,

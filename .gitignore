@@ -14,3 +14,4 @@ lint.json
 .DS_Store
 Thumbs.db
 electron.vite.config.*.mjs
+*.bak

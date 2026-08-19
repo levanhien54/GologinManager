@@ -5,10 +5,10 @@
  * Recognizes already-encrypted values by AES-256-GCM format (iv:authTag:ciphertext).
  */
 
-import { PrismaClient } from '@prisma/client';
 import { encryptSecret, decryptSecret } from '../src/backend/utils/crypto';
+import { createPrismaClient } from '../src/backend/database/prisma';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 const BATCH_SIZE = 50;
 const ENCRYPTED_FORMAT = /^[0-9a-fA-F]{24}:[0-9a-fA-F]{32}:[0-9a-fA-F]{2,}$/;
 
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
   };
 
   let offset = 0;
-  let processedCount = 0;
+  let processedCount: number;
 
   do {
     processedCount = await encryptBatch(offset, stats);

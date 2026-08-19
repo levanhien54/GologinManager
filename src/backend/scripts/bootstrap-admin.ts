@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { PrismaClient, UserRole } from '@prisma/client';
+import { UserRole } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { createPrismaClient } from '../database/prisma';
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient();
 
 function readAdminPassword(): string {
   const passwordFile = process.env.SEED_ADMIN_PASSWORD_FILE?.trim();

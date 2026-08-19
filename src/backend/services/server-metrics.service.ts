@@ -38,7 +38,7 @@ export class ServerMetricsService {
     const heapStats = v8.getHeapStatistics();
 
     // 1. Đo độ trễ Database
-    let dbLatencyMs = 0;
+    let dbLatencyMs: number;
     try {
       const dbStart = performance.now();
       await prisma.$queryRaw`SELECT 1`;

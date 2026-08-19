@@ -146,7 +146,7 @@ async function runRequiredCleanupStep<T>(label: string, action: () => Promise<T>
   try {
     return await Promise.race([action(), deadline]);
   } catch (error: unknown) {
-    throw new Error(`${label} failed: ${errorMessage(error)}`);
+    throw new Error(`${label} failed: ${errorMessage(error)}`, { cause: error });
   } finally {
     if (timeout) clearTimeout(timeout);
   }
@@ -319,7 +319,7 @@ export class SessionLifecycleManager {
       });
     } catch (error: unknown) {
       await abortGrantedSession();
-      throw new Error(`Initial profile state cannot be durably spooled: ${errorMessage(error)}`);
+      throw new Error(`Initial profile state cannot be durably spooled: ${errorMessage(error)}`, { cause: error });
     }
     const requiredStopBytes = Math.max(MIN_STOP_SPOOL_RESERVATION_BYTES, estimatedStopBytes);
     if (!sessionStopSpoolService.updateReservation(stopSpoolReservationId, requiredStopBytes)) {
@@ -371,6 +371,7 @@ export class SessionLifecycleManager {
         throw new Error(
           `${lease.failureReason ?? 'Profile session lease was lost during browser launch'}; `
           + `local cleanup is incomplete: ${errorMessage(cleanupError)}`,
+          { cause: cleanupError },
         );
       }
       throw new Error(lease.failureReason ?? 'Profile session lease was lost during browser launch');
@@ -523,7 +524,7 @@ export class SessionLifecycleManager {
       this.assertCredentialOwner(session.ownerUserId);
       const refreshedAccessToken = (await gatewayAuthService.refresh()).accessToken;
       this.assertCredentialOwner(session.ownerUserId);
-      if (session.stopped) throw new Error('Profile session lease is stopped');
+      if (session.stopped) throw new Error('Profile session lease is stopped', { cause: error });
       session.accessToken = refreshedAccessToken;
       return operation(session.accessToken);
     }
